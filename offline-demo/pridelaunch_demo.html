@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PrideLaunch · ERP Implementation Control Center</title>
+  <meta name="description" content="PrideLaunch demo: an ERP implementation and data migration control center. Upload chart of accounts CSV files, see rule errors by row, approve and export an import file, track UAT, milestones and defects, and watch a 0 to 100 go-live readiness score with a gate at 85.">
+  <link rel="icon" href="data:,">
+  <style>
+:root {
+  --bg: #f5f6fa; --card: #fff; --ink: #1d2433; --muted: #667085; --line: #e4e7ec;
+  --brand: #3b5bdb; --brand-ink: #fff; --ok: #12805c; --ok-bg: #e6f6ef;
+  --bad: #c4320a; --bad-bg: #fdeee8; --warn: #b54708; --warn-bg: #fef4e6;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+.topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+  padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.brand small { font-weight: 400; color: var(--muted); font-size: 13px; }
+.logo { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--brand); color: #fff; }
+.project-picker { display: flex; gap: 8px; align-items: center; }
+main { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+h2, h3 { margin: 0 0 10px; } h3 { font-size: 16px; margin-top: 8px; }
+.readiness { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+.gauge-wrap { position: relative; width: 150px; height: 150px; }
+.gauge { width: 150px; height: 150px; transform: rotate(-90deg); }
+.gauge circle { fill: none; stroke-width: 12; }
+.gauge .track { stroke: var(--line); }
+.gauge .bar { stroke: var(--bad); stroke-linecap: round; stroke-dasharray: 326.7; stroke-dashoffset: 326.7; transition: stroke-dashoffset .6s, stroke .3s; }
+.gauge-text { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.gauge-text span { font-size: 34px; font-weight: 700; } .gauge-text small { color: var(--muted); }
+.readiness-body { flex: 1; min-width: 280px; }
+.gate { margin: 0 0 12px; font-weight: 600; }
+.gate.ok { color: var(--ok); } .gate.bad { color: var(--bad); }
+.parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; }
+.part label { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+.meter { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.meter > div { height: 100%; background: var(--brand); transition: width .5s; }
+.actions { margin-top: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.msg { font-weight: 600; } .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+.tabs { display: flex; gap: 4px; margin-bottom: -1px; flex-wrap: wrap; }
+.tab { border: 1px solid transparent; background: none; padding: 8px 14px; cursor: pointer; font: inherit; color: var(--muted); border-radius: 8px 8px 0 0; }
+.tab.active { background: var(--card); border-color: var(--line); border-bottom-color: var(--card); color: var(--ink); font-weight: 600; }
+.tab-panel { border-top-left-radius: 0; }
+.hidden { display: none; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.row.end { justify-content: flex-end; } .row.between { justify-content: space-between; }
+input, select { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+input[type=text], #uatTitle, #defectTitle, #msName { flex: 1; min-width: 200px; }
+input.small { width: 80px; margin-left: 8px; }
+.btn { font: inherit; border: 1px solid var(--line); background: #fff; padding: 7px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.btn.primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.btn.ghost { background: transparent; }
+.btn.sm { padding: 3px 10px; font-size: 13px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.hint { color: var(--muted); font-size: 13px; }
+code { background: #f0f2f7; padding: 1px 5px; border-radius: 4px; }
+table.grid { width: 100%; border-collapse: collapse; }
+.grid th, .grid td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.grid th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+.grid td.actions-cell { text-align: right; white-space: nowrap; }
+.grid td.actions-cell .btn { margin-left: 4px; }
+.pill { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.pill.Approved, .pill.Passed, .pill.Closed, .pill.Signed { background: var(--ok-bg); color: var(--ok); }
+.pill.Rejected, .pill.Failed, .pill.Critical, .pill.Open { background: var(--bad-bg); color: var(--bad); }
+.pill.Validated, .pill.Pending, .pill.Major { background: var(--warn-bg); color: var(--warn); }
+.pill.Minor { background: #eef1f6; color: var(--muted); }
+.result { border-radius: 10px; padding: 12px 14px; margin: 10px 0 16px; }
+.result.ok { background: var(--ok-bg); } .result.bad { background: var(--bad-bg); }
+.result ul { margin: 6px 0 0; padding-left: 20px; }
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(900px, 94vw); }
+dialog::backdrop { background: rgba(16, 24, 40, .4); }
+#projectDialog { width: min(420px, 94vw); }
+#projectForm label { display: block; margin-bottom: 10px; } #projectForm input { width: 100%; margin-top: 4px; }
+.dialog-head { display: flex; justify-content: space-between; align-items: center; }
+.scroll { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+tr.has-error td { background: var(--bad-bg); }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff;
+  padding: 10px 18px; border-radius: 8px; opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 90vw; }
+.toast.show { opacity: 1; }
+@media (max-width: 640px) { .parts { grid-template-columns: 1fr; } }
+.name-input { width: 130px; }
+.project-picker { flex-wrap: wrap; }
+pre.csv { background: #f0f2f7; padding: 12px; border-radius: 8px; max-height: 50vh; overflow: auto; }
+
+.demo-banner { background: #fff4d6; color: #5c4400; text-align: center; padding: 6px 12px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="demo-banner">Offline demo: runs fully in your browser with sample data; nothing is saved. The full app (FastAPI + database) is in the pridelaunch-app folder.</div>
+<header class="topbar">
+  <div class="brand"><span class="logo">P</span> PrideLaunch <small>ERP implementation &amp; data migration control center</small></div>
+  <div class="project-picker">
+    <label for="userName">You</label>
+    <input id="userName" value="Consultant" maxlength="100" class="name-input" title="Name used for approvals and sign-offs">
+    <label for="projectSelect">Project</label>
+    <select id="projectSelect"></select>
+    <button class="btn ghost" id="newProjectBtn">+ New project</button>
+  </div>
+</header>
+
+<main>
+  <section class="card readiness" id="readinessCard">
+    <div class="gauge-wrap">
+      <svg viewBox="0 0 120 120" class="gauge">
+        <circle cx="60" cy="60" r="52" class="track"/>
+        <circle cx="60" cy="60" r="52" class="bar" id="gaugeBar"/>
+      </svg>
+      <div class="gauge-text"><span id="scoreText">–</span><small>/ 100</small></div>
+    </div>
+    <div class="readiness-body">
+      <h2>Go-Live Readiness Score</h2>
+      <p id="gateText" class="gate"></p>
+      <div id="parts" class="parts"></div>
+      <div class="actions">
+        <button class="btn primary" id="goLiveBtn">Request go-live</button>
+        <span id="goLiveMsg" class="msg"></span>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="migration">Data migration</button>
+    <button class="tab" data-tab="uat">UAT</button>
+    <button class="tab" data-tab="milestones">Milestones</button>
+    <button class="tab" data-tab="defects">Defects</button>
+    <button class="tab" data-tab="audit">Audit log</button>
+  </nav>
+
+  <!-- Data migration -->
+  <section class="card tab-panel" id="tab-migration">
+    <h3>Upload master data</h3>
+    <form id="uploadForm" class="row">
+      <input type="text" id="datasetName" value="Chart of Accounts" placeholder="Dataset name" required>
+      <input type="file" id="fileInput" accept=".csv,.xlsx" required>
+      <button class="btn primary" type="submit">Upload &amp; validate</button>
+    </form>
+    <p class="hint">CSV or XLSX, up to 10 MB and 50,000 rows. Columns: <code>code, name</code> required;
+      <code>parent_code, bin, debit, credit</code> checked when present.
+      Rules: unique codes and parent exists (BR-04), 13-digit BIN (BR-05), debit = credit (BR-06).
+</p>
+    <div class="row samples">
+      <span class="hint">Try a sample file:</span>
+      <button class="btn sm" type="button" data-sample="coa_with_errors.csv">Upload coa_with_errors.csv</button>
+      <button class="btn sm" type="button" data-sample="coa_clean.csv">Upload coa_clean.csv</button>
+    </div>
+    <div class="row between">
+      <label>Required datasets for go-live
+        <input type="number" id="requiredInput" min="0" max="100" class="small">
+      </label>
+    </div>
+    <div id="uploadResult"></div>
+    <h3>Datasets</h3>
+    <table class="grid" id="datasetTable">
+      <thead><tr><th>#</th><th>Dataset</th><th>File</th><th>Rows</th><th>Errors</th><th>Status</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <!-- UAT -->
+  <section class="card tab-panel hidden" id="tab-uat">
+    <h3>UAT test cases</h3>
+    <form id="uatForm" class="row">
+      <input type="text" id="uatTitle" placeholder="e.g. Post a sales invoice and check the ledger" required>
+      <button class="btn primary" type="submit">Add case</button>
+    </form>
+    <p id="uatSummary" class="hint"></p>
+    <table class="grid" id="uatTable">
+      <thead><tr><th>#</th><th>Test case</th><th>Status</th><th>Mark as</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <!-- Milestones -->
+  <section class="card tab-panel hidden" id="tab-milestones">
+    <h3>Milestone sign-off</h3>
+    <form id="msForm" class="row">
+      <input type="text" id="msName" placeholder="Milestone name" required>
+      <button class="btn primary" type="submit">Add milestone</button>
+    </form>
+    <table class="grid" id="msTable">
+      <thead><tr><th>#</th><th>Milestone</th><th>Signed by</th><th>Signed at</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <!-- Defects -->
+  <section class="card tab-panel hidden" id="tab-defects">
+    <h3>Defects</h3>
+    <form id="defectForm" class="row">
+      <input type="text" id="defectTitle" placeholder="Defect title" required>
+      <select id="defectSeverity"><option>Critical</option><option>Major</option><option>Minor</option></select>
+      <button class="btn primary" type="submit">Log defect</button>
+    </form>
+    <p class="hint">Each open <b>Critical</b> defect lowers the score; 5 or more removes the whole 10 points.</p>
+    <table class="grid" id="defectTable">
+      <thead><tr><th>#</th><th>Defect</th><th>Severity</th><th>Status</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <!-- Audit -->
+  <section class="card tab-panel hidden" id="tab-audit">
+    <h3>Audit log</h3>
+    <table class="grid" id="auditTable">
+      <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+
+<dialog id="detailDialog">
+  <div class="dialog-head"><h3 id="detailTitle"></h3><button class="btn ghost" id="closeDetail">Close</button></div>
+  <div id="detailBody"></div>
+</dialog>
+
+<dialog id="projectDialog">
+  <form id="projectForm" method="dialog">
+    <h3>New implementation project</h3>
+    <label>Client name <input id="pClient" required></label>
+    <label>ERP module <input id="pModule" value="Accounts"></label>
+    <label>Required datasets <input id="pRequired" type="number" value="6" min="0" max="100"></label>
+    <div class="row end">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Create</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// In-browser copy of the PrideLaunch API, used only by the offline demo page.
+// It mirrors app/main.py, app/rules/master_data_rules.py, app/services/readiness_service.py
+// and app/services/validation_service.py so the page works with no server. Data lives in memory.
+"use strict";
+(() => {
+  const BIN_LENGTH = 13, MAX_UPLOAD_BYTES = 10 * 1024 * 1024, MAX_UPLOAD_ROWS = 50000;
+  const GO_LIVE_MIN_SCORE = 85, CRITICAL_DEFECT_CAP = 5;
+
+  class HttpError extends Error {}
+  const fail = (msg) => { throw new HttpError(msg); };
+  const now = () => new Date().toISOString();
+
+  // ----- rules (BR-04, BR-05, BR-06, FR-08) -----
+  const isValidBin = (v) => {
+    if (v == null || String(v).trim() === "") return true;
+    const c = String(v).trim().replace(/-/g, "");
+    return c.length === BIN_LENGTH && /^\d+$/.test(c);
+  };
+  const findDuplicateCodes = (codes) => {
+    const seen = new Set(), dups = [];
+    for (const code of codes) {
+      const k = String(code).trim().toUpperCase();
+      if (seen.has(k) && !dups.includes(k)) dups.push(k);
+      seen.add(k);
+    }
+    return dups;
+  };
+  const findOrphanAccounts = (rows) => {
+    const codes = new Set(rows.map((r) => String(r.code).trim().toUpperCase()));
+    return rows.filter((r) => r.parent_code && !codes.has(String(r.parent_code).trim().toUpperCase())).map((r) => r.code);
+  };
+  const SCALE = 8;
+  const toScaled = (v) => {
+    const s = String(v).replace(/,/g, "").trim();
+    const m = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(s);
+    if (!m || (m[2] === "" && !m[3])) throw new Error(`not a number: '${v}'`);
+    const n = BigInt((m[2] || "0") + (m[3] || "").padEnd(SCALE, "0").slice(0, SCALE));
+    if (m[1] === "-" && n > 0n) throw new Error(`negative amount: '${v}'`);
+    return n;
+  };
+  const isBalanced = (debits, credits) => {
+    const total = (vs) => vs.reduce((a, v) => a + toScaled(v), 0n);
+    return total(debits) === total(credits);
+  };
+  const checkUpload = (filename, size, rowCount) => {
+    const ext = filename.includes(".") ? filename.slice(filename.lastIndexOf(".")).toLowerCase() : "";
+    if (![".xlsx", ".csv"].includes(ext)) fail(`Upload rejected: file type ${ext || "(none)"} is not allowed`);
+    if (size <= 0) fail("Upload rejected: file is empty");
+    if (size > MAX_UPLOAD_BYTES) fail("Upload rejected: file is larger than 10 MB");
+    if (rowCount > MAX_UPLOAD_ROWS) fail("Upload rejected: file has more than 50,000 rows");
+  };
+
+  // ----- readiness (FR-16, BR-03) -----
+  const ratio = (d, t) => (t === 0 ? 1 : d / t);
+  const calculateReadiness = (x) => {
+    const m = ratio(x.approved_datasets, x.required_datasets), u = ratio(x.uat_passed, x.uat_total);
+    const s = ratio(x.milestones_signed, x.milestones_due);
+    const d = 1 - Math.min(1, x.open_critical_defects / CRITICAL_DEFECT_CAP);
+    return Math.round((40 * m + 30 * u + 20 * s + 10 * d) * 10) / 10;
+  };
+
+  // ----- file parsing -----
+  function parseCsv(text) {
+    const out = []; let row = [], field = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+        else if (c === '"') q = false;
+        else field += c;
+      } else if (c === '"') q = true;
+      else if (c === ",") { row.push(field); field = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(field); out.push(row); row = []; field = "";
+      } else field += c;
+    }
+    if (field !== "" || row.length) { row.push(field); out.push(row); }
+    return out.filter((r) => r.some((v) => v.trim() !== ""));
+  }
+  async function readRows(file) {
+    let table;
+    if (file.name.toLowerCase().endsWith(".csv")) {
+      table = parseCsv((await file.text()).replace(/^﻿/, ""));
+    } else {
+      if (!window.XLSX) fail("Excel reading needs an internet connection in this demo; use a CSV file");
+      const wb = window.XLSX.read(await file.arrayBuffer(), { type: "array" });
+      table = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" })
+        .map((r) => r.map((v) => String(v))).filter((r) => r.some((v) => v.trim() !== ""));
+    }
+    if (!table.length) return [];
+    const head = table[0].map((h) => h.trim().toLowerCase());
+    return table.slice(1).map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? "").trim()])));
+  }
+  function validateRows(rows) {
+    const errors = [];
+    const add = (rule, message, row = null, field = null) => errors.push({ rule, row, field, message });
+    if (!rows.length) { add("FR-08", "File has no data rows"); return errors; }
+    const cols = new Set(Object.keys(rows[0]));
+    const missing = ["code", "name"].filter((c) => !cols.has(c));
+    if (missing.length) { add("FR-08", `Missing required column(s): ${missing.join(", ")}`); return errors; }
+    rows.forEach((r, i) => { if (!String(r.code || "").trim()) add("BR-04", "Account code is empty", i + 2, "code"); });
+    const coded = rows.filter((r) => String(r.code || "").trim());
+    for (const dup of findDuplicateCodes(coded.map((r) => r.code))) {
+      const lines = rows.map((r, i) => (String(r.code || "").trim().toUpperCase() === dup ? i + 2 : 0)).filter(Boolean);
+      add("BR-04", `Duplicate account code ${dup} (rows ${lines.join(", ")})`, lines[lines.length - 1], "code");
+    }
+    if (cols.has("parent_code")) {
+      for (const code of findOrphanAccounts(coded)) {
+        const line = rows.findIndex((r) => r.code === code) + 2;
+        add("BR-04", `Parent account ${rows[line - 2].parent_code} not found for ${code}`, line, "parent_code");
+      }
+    }
+    if (cols.has("bin")) {
+      rows.forEach((r, i) => { if (!isValidBin(r.bin)) add("BR-05", `BIN must be 13 digits: ${r.code} has '${r.bin}'`, i + 2, "bin"); });
+    }
+    if (cols.has("debit") && cols.has("credit")) {
+      try {
+        if (!isBalanced(rows.map((r) => r.debit || "0"), rows.map((r) => r.credit || "0")))
+          add("BR-06", "Opening balance not balanced: total debit is not equal to total credit");
+      } catch (e) { add("BR-06", `Bad amount: ${e.message}`); }
+    }
+    return errors;
+  }
+
+  // ----- in-memory database -----
+  const db = { projects: [], datasets: [], uat: [], milestones: [], defects: [], audit: [] };
+  let nextId = 1;
+  const id = () => nextId++;
+  const user = () => document.querySelector("#userName")?.value.trim() || "consultant";
+  const audit = (pid, action, detail = "", actor) =>
+    db.audit.push({ id: id(), project_id: pid, actor: actor || user(), action, detail, at: now() });
+  const getP = (pid) => db.projects.find((p) => p.id === pid) || fail(`Project ${pid} not found`);
+  const find = (list, oid, what) => db[list].find((x) => x.id === oid) || fail(`${what} ${oid} not found`);
+
+  function readiness(p) {
+    const approved = new Set(db.datasets.filter((d) => d.project_id === p.id && d.status === "Approved").map((d) => d.name.trim().toLowerCase()));
+    const a = Math.min(approved.size, p.required_datasets);
+    const uat = db.uat.filter((u) => u.project_id === p.id), due = db.milestones.filter((m) => m.project_id === p.id && m.due);
+    const passed = uat.filter((u) => u.status === "Passed").length, signed = due.filter((m) => m.signed_at).length;
+    const critical = db.defects.filter((d) => d.project_id === p.id && d.is_open && d.severity === "Critical").length;
+    const inputs = { approved_datasets: a, required_datasets: p.required_datasets, uat_passed: passed, uat_total: uat.length,
+      milestones_signed: signed, milestones_due: due.length, open_critical_defects: critical };
+    const score = calculateReadiness(inputs);
+    return { score, can_go_live: score >= GO_LIVE_MIN_SCORE, gate: GO_LIVE_MIN_SCORE, inputs,
+      parts: { migration: { weight: 40, done: a, total: p.required_datasets }, uat: { weight: 30, done: passed, total: uat.length },
+        milestones: { weight: 20, done: signed, total: due.length }, critical_defects: { weight: 10, open: critical, cap: 5 } } };
+  }
+  const projectDict = (p) => ({ ...p, readiness: readiness(p) });
+  const summary = (d) => ({ id: d.id, project_id: d.project_id, name: d.name, filename: d.filename, status: d.status,
+    row_count: d.row_count, error_count: d.errors.length, uploaded_at: d.uploaded_at, approved_by: d.approved_by, approved_at: d.approved_at });
+  const toCsv = (cols, rows) => [cols, ...rows.map((r) => cols.map((c) => r[c] ?? ""))]
+    .map((r) => r.map((v) => (/[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v)).join(",")).join("\r\n") + "\r\n";
+
+  // seed: same sample project as the real app
+  (() => {
+    const p = { id: id(), client_name: "Demo Client Ltd", erp_module: "Accounts", required_datasets: 6, created_at: now() };
+    db.projects.push(p);
+    for (const n of ["Customers", "Suppliers", "Items", "Warehouses", "Employees"])
+      db.datasets.push({ id: id(), project_id: p.id, name: n, filename: `${n.toLowerCase()}.xlsx`, status: "Approved", row_count: 0,
+        columns: ["code", "name"], rows: [], errors: [], uploaded_at: now(), approved_by: "Consultant", approved_at: now() });
+    for (let i = 0; i < 50; i++) db.uat.push({ id: id(), project_id: p.id, title: `UAT-${String(i + 1).padStart(2, "0")}`, status: i < 40 ? "Passed" : "Pending" });
+    ["Kick-off", "Data templates agreed", "Data migration complete", "UAT sign-off"].forEach((n, i) =>
+      db.milestones.push({ id: id(), project_id: p.id, name: n, due: true, signed_by: i < 3 ? "Client PM" : null, signed_at: i < 3 ? now() : null }));
+    audit(p.id, "project.created", "Demo Client Ltd (sample data)", "system");
+  })();
+
+  const routes = [
+    ["GET", /^\/projects$/, () => db.projects.map(projectDict)],
+    ["POST", /^\/projects$/, (_, b) => {
+      if (!b.client_name?.trim()) fail("Client name is required");
+      const p = { id: id(), client_name: b.client_name.trim(), erp_module: b.erp_module || "Accounts", required_datasets: b.required_datasets ?? 6, created_at: now() };
+      db.projects.push(p); audit(p.id, "project.created", p.client_name); return projectDict(p);
+    }],
+    ["GET", /^\/projects\/(\d+)$/, ([pid]) => projectDict(getP(pid))],
+    ["PATCH", /^\/projects\/(\d+)$/, ([pid], b) => {
+      const p = getP(pid);
+      if (!(b.required_datasets >= 0 && b.required_datasets <= 100)) fail("Required datasets must be 0 to 100");
+      p.required_datasets = b.required_datasets; audit(p.id, "project.updated", `required datasets = ${b.required_datasets}`); return projectDict(p);
+    }],
+    ["POST", /^\/projects\/(\d+)\/go-live$/, ([pid]) => {
+      const r = readiness(getP(pid));
+      if (!r.can_go_live) { audit(pid, "golive.refused", `score ${r.score.toFixed(1)} < ${GO_LIVE_MIN_SCORE}`); fail(`Go-live blocked: score ${r.score.toFixed(1)} is below ${GO_LIVE_MIN_SCORE}`); }
+      audit(pid, "golive.approved", `score ${r.score.toFixed(1)}`); return { message: `Go-live approved with score ${r.score.toFixed(1)}`, readiness: r };
+    }],
+    ["GET", /^\/projects\/(\d+)\/audit$/, ([pid]) => db.audit.filter((a) => a.project_id === pid).slice(-200).reverse()],
+    ["GET", /^\/projects\/(\d+)\/datasets$/, ([pid]) => db.datasets.filter((d) => d.project_id === pid).sort((a, b) => b.id - a.id).map(summary)],
+    ["POST", /^\/projects\/(\d+)\/datasets$/, async ([pid], fd) => {
+      getP(pid);
+      const file = fd.get("file"), name = String(fd.get("name") || "").trim() || "Dataset";
+      let rows = [];
+      try {
+        const ext = file.name.toLowerCase();
+        if ((ext.endsWith(".csv") || ext.endsWith(".xlsx")) && file.size > 0 && file.size <= MAX_UPLOAD_BYTES) rows = await readRows(file);
+        checkUpload(file.name, file.size, rows.length);
+      } catch (e) { audit(pid, "dataset.rejected_upload", `${file.name}: ${e.message}`); throw e; }
+      const errors = validateRows(rows);
+      const d = { id: id(), project_id: pid, name, filename: file.name, status: errors.length ? "Rejected" : "Validated", row_count: rows.length,
+        columns: rows.length ? Object.keys(rows[0]) : [], rows, errors, uploaded_at: now(), approved_by: null, approved_at: null };
+      db.datasets.push(d); audit(pid, "dataset.uploaded", `${name} (${file.name}): ${rows.length} rows, ${errors.length} errors`);
+      return { ...summary(d), errors };
+    }],
+    ["GET", /^\/datasets\/(\d+)$/, ([did]) => { const d = find("datasets", did, "Dataset"); return { ...summary(d), columns: d.columns, errors: d.errors, preview: d.rows.slice(0, 50) }; }],
+    ["POST", /^\/datasets\/(\d+)\/approve$/, ([did], b) => {
+      const d = find("datasets", did, "Dataset");
+      if (d.status === "Approved") fail("Dataset is already approved");
+      if (d.errors.length) fail(`Dataset has ${d.errors.length} validation error(s); fix the file and upload again`);
+      Object.assign(d, { status: "Approved", approved_by: b.approved_by || "Consultant", approved_at: now() });
+      audit(d.project_id, "dataset.approved", d.name, d.approved_by); return summary(d);
+    }],
+    ["EXPORT", /^\/datasets\/(\d+)\/export$/, ([did]) => {
+      const d = find("datasets", did, "Dataset");
+      if (d.status !== "Approved") fail("Only approved datasets can be exported");
+      audit(d.project_id, "dataset.exported", d.name);
+      const slug = d.name.toLowerCase().replace(/[^a-z0-9]/g, "_").replace(/^_+|_+$/g, "") || "dataset";
+      return { filename: `prideerp_import_${slug}.csv`, text: toCsv(d.columns, d.rows) };
+    }],
+    ["DELETE", /^\/datasets\/(\d+)$/, ([did]) => {
+      const d = find("datasets", did, "Dataset");
+      if (d.status === "Approved") fail("Approved datasets cannot be deleted");
+      audit(d.project_id, "dataset.deleted", d.name); db.datasets = db.datasets.filter((x) => x !== d); return null;
+    }],
+    ["GET", /^\/projects\/(\d+)\/uat$/, ([pid]) => db.uat.filter((u) => u.project_id === pid)],
+    ["POST", /^\/projects\/(\d+)\/uat$/, ([pid], b) => { getP(pid); const u = { id: id(), project_id: pid, title: b.title, status: "Pending" }; db.uat.push(u); audit(pid, "uat.added", b.title); return u; }],
+    ["PATCH", /^\/uat\/(\d+)$/, ([uid], b) => { const u = find("uat", uid, "UatCase"); u.status = b.status; audit(u.project_id, "uat.updated", `${u.title}: ${b.status}`); return u; }],
+    ["GET", /^\/projects\/(\d+)\/milestones$/, ([pid]) => db.milestones.filter((m) => m.project_id === pid)],
+    ["POST", /^\/projects\/(\d+)\/milestones$/, ([pid], b) => { getP(pid); const m = { id: id(), project_id: pid, name: b.name, due: true, signed_by: null, signed_at: null }; db.milestones.push(m); audit(pid, "milestone.added", b.name); return m; }],
+    ["POST", /^\/milestones\/(\d+)\/sign$/, ([mid], b) => {
+      const m = find("milestones", mid, "Milestone");
+      if (m.signed_at) fail("Milestone is already signed off");
+      Object.assign(m, { signed_by: b.signed_by, signed_at: now() }); audit(m.project_id, "milestone.signed", m.name, b.signed_by); return m;
+    }],
+    ["GET", /^\/projects\/(\d+)\/defects$/, ([pid]) => db.defects.filter((d) => d.project_id === pid)],
+    ["POST", /^\/projects\/(\d+)\/defects$/, ([pid], b) => { getP(pid); const d = { id: id(), project_id: pid, title: b.title, severity: b.severity, is_open: true }; db.defects.push(d); audit(pid, "defect.opened", `[${b.severity}] ${b.title}`); return d; }],
+    ["POST", /^\/defects\/(\d+)\/close$/, ([did]) => { const d = find("defects", did, "Defect"); d.is_open = false; audit(d.project_id, "defect.closed", d.title); return d; }],
+  ];
+
+  window.PrideLaunchAPI = async (method, path, body) => {
+    for (const [m, re, fn] of routes) {
+      const match = m === method && re.exec(path);
+      if (match) return JSON.parse(JSON.stringify(await fn(match.slice(1).map(Number), body ?? {}) ?? null));
+    }
+    throw new Error(`No route for ${method} ${path}`);
+  };
+  window.PrideLaunchSamples = {
+    "coa_with_errors.csv": "code,name,parent_code,bin,debit,credit\n1000,Assets,,,0,0\n1100,Cash in Hand,1000,,50000,0\n1200,Bank - Dutch Bangla,1000,0012345678901,250000,0\n1200,Bank - BRAC,1000,,100000,0\n2000,Liabilities,,,0,0\n2100,Supplier Payable,2000,12345,0,150000\n3100,Owner Capital,3000,,0,200000\n",
+    "coa_clean.csv": "code,name,parent_code,bin,debit,credit\n1000,Assets,,,0,0\n1100,Cash in Hand,1000,,50000,0\n1200,Bank - Dutch Bangla,1000,0012345678901,250000,0\n1300,Bank - BRAC,1000,,100000,0\n2000,Liabilities,,,0,0\n2100,Supplier Payable,2000,0098765432101,0,150000\n3000,Equity,,,0,0\n3100,Owner Capital,3000,,0,250000\n",
+  };
+})();
+
+</script>
+<script>
+// PrideLaunch frontend. Talks to the FastAPI backend under /api.
+// (The offline demo page sets window.PrideLaunchAPI to an in-browser copy of the same API.)
+"use strict";
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtTime = (t) => (t ? new Date(t).toLocaleString() : "");
+let projectId = null;
+const userName = () => $("#userName").value.trim() || "Consultant";
+try { $("#userName").value = localStorage.getItem("pl_user") || "Consultant"; } catch (e) { /* storage blocked */ }
+$("#userName").addEventListener("change", () => { try { localStorage.setItem("pl_user", userName()); } catch (e) { /* ignore */ } });
+
+async function api(method, path, body) {
+  if (window.PrideLaunchAPI) return window.PrideLaunchAPI(method, path, body);
+  const opts = { method, headers: { "X-User": encodeURIComponent(userName()) } };
+  if (body instanceof FormData) opts.body = body;
+  else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers["Content-Type"] = "application/json"; }
+  const res = await fetch("/api" + path, opts);
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join("; ") : data.detail;
+    throw new Error(detail || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+function toast(text) {
+  const t = $("#toast");
+  t.textContent = text; t.classList.add("show");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), 3500);
+}
+
+async function run(fn) {
+  try { await fn(); } catch (e) { toast(e.message); }
+}
+
+// ---------- projects & readiness ----------
+async function loadProjects(selectId) {
+  const projects = await api("GET", "/projects");
+  const sel = $("#projectSelect");
+  sel.innerHTML = projects.map((p) => `<option value="${p.id}">${esc(p.client_name)} · ${esc(p.erp_module)}</option>`).join("");
+  if (!projects.length) { projectId = null; return; }
+  projectId = selectId ?? (projects.some((p) => p.id === projectId) ? projectId : projects[0].id);
+  sel.value = projectId;
+  await refreshAll();
+}
+
+async function refreshAll() {
+  if (!projectId) return;
+  await Promise.all([loadReadiness(), loadDatasets(), loadUat(), loadMilestones(), loadDefects(), loadAudit()]);
+}
+
+async function loadReadiness() {
+  const p = await api("GET", `/projects/${projectId}`);
+  const r = p.readiness;
+  $("#requiredInput").value = p.required_datasets;
+  $("#scoreText").textContent = r.score;
+  const bar = $("#gaugeBar");
+  bar.style.strokeDashoffset = 326.7 * (1 - r.score / 100);
+  bar.style.stroke = r.can_go_live ? "var(--ok)" : r.score >= 60 ? "var(--warn)" : "var(--bad)";
+  const gate = $("#gateText");
+  gate.className = "gate " + (r.can_go_live ? "ok" : "bad");
+  gate.textContent = r.can_go_live
+    ? `Ready for go-live (gate is ${r.gate})`
+    : `Not ready: needs ${r.gate}, short by ${(r.gate - r.score).toFixed(1)} points`;
+  const pt = r.parts;
+  const pct = (d, t) => (t === 0 ? 100 : (100 * d) / t);
+  const defectPct = 100 * (1 - Math.min(1, pt.critical_defects.open / pt.critical_defects.cap));
+  const rows = [
+    ["Data migration (40%)", `${pt.migration.done} / ${pt.migration.total} datasets approved`, pct(pt.migration.done, pt.migration.total)],
+    ["UAT (30%)", `${pt.uat.done} / ${pt.uat.total} cases passed`, pct(pt.uat.done, pt.uat.total)],
+    ["Milestones (20%)", `${pt.milestones.done} / ${pt.milestones.total} signed off`, pct(pt.milestones.done, pt.milestones.total)],
+    ["Critical defects (10%)", `${pt.critical_defects.open} open`, defectPct],
+  ];
+  $("#parts").innerHTML = rows.map(([name, detail, v]) =>
+    `<div class="part"><label><span>${name}</span><span>${detail}</span></label>
+     <div class="meter"><div style="width:${v}%"></div></div></div>`).join("");
+  $("#goLiveMsg").textContent = "";
+}
+
+// ---------- datasets ----------
+async function loadDatasets() {
+  const list = await api("GET", `/projects/${projectId}/datasets`);
+  $("#datasetTable tbody").innerHTML = list.map((d) => `
+    <tr>
+      <td>${d.id}</td><td>${esc(d.name)}</td><td>${esc(d.filename)}</td><td>${d.row_count}</td>
+      <td>${d.error_count}</td><td><span class="pill ${d.status}">${d.status}</span></td>
+      <td class="actions-cell">
+        <button class="btn sm" data-view="${d.id}">View</button>
+        <button class="btn sm primary" data-approve="${d.id}" ${d.status === "Validated" ? "" : "disabled"}>Approve</button>
+        <button class="btn sm" data-export="${d.id}" ${d.status === "Approved" ? "" : "disabled"}>Export</button>
+        ${d.status !== "Approved" ? `<button class="btn sm ghost" data-delete="${d.id}">Delete</button>` : ""}
+      </td>
+    </tr>`).join("") || `<tr><td colspan="7" class="hint">No datasets yet. Upload a file above.</td></tr>`;
+}
+
+function renderErrors(errors) {
+  return `<ul>${errors.map((e) =>
+    `<li><b>${esc(e.rule)}</b>${e.row ? ` · row ${e.row}` : ""}: ${esc(e.message)}</li>`).join("")}</ul>`;
+}
+
+async function viewDataset(id) {
+  const d = await api("GET", `/datasets/${id}`);
+  $("#detailTitle").textContent = `${d.name} · ${d.filename}`;
+  const errorRows = new Set(d.errors.filter((e) => e.row).map((e) => e.row));
+  const table = d.preview.length ? `
+    <div class="scroll"><table class="grid"><thead><tr><th>Row</th>${d.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+    <tbody>${d.preview.map((r, i) => `<tr class="${errorRows.has(i + 2) ? "has-error" : ""}"><td>${i + 2}</td>${
+      d.columns.map((c) => `<td>${esc(r[c])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    ${d.row_count > d.preview.length ? `<p class="hint">Showing first ${d.preview.length} of ${d.row_count} rows.</p>` : ""}` : "";
+  $("#detailBody").innerHTML = `
+    <p><span class="pill ${d.status}">${d.status}</span> ${d.row_count} rows
+      ${d.approved_by ? ` · approved by ${esc(d.approved_by)} on ${fmtTime(d.approved_at)}` : ""}</p>
+    ${d.errors.length ? `<div class="result bad"><b>${d.errors.length} validation error(s)</b>${renderErrors(d.errors)}</div>`
+                      : `<div class="result ok"><b>All rules passed.</b></div>`}
+    ${table}`;
+  $("#detailDialog").showModal();
+}
+
+async function exportDataset(id) {
+  if (window.PrideLaunchAPI) {
+    const { filename, text } = await window.PrideLaunchAPI("EXPORT", `/datasets/${id}/export`);
+    saveBlob(new Blob([text], { type: "text/csv" }), filename);
+    $("#detailTitle").textContent = filename;
+    $("#detailBody").innerHTML = `<p class="hint">PrideERP import file. If your browser blocked the download, copy it from here.</p>
+      <div class="row"><button class="btn primary" id="copyCsv">Copy CSV</button></div><pre class="csv">${esc(text)}</pre>`;
+    $("#copyCsv").onclick = () => navigator.clipboard.writeText(text).then(() => toast("Copied"), () => toast("Copy blocked: select the text instead"));
+    $("#detailDialog").showModal();
+    return loadAudit();
+  }
+  const res = await fetch(`/api/datasets/${id}/export`);
+  if (!res.ok) throw new Error((await res.json()).detail);
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || "prideerp_import.csv";
+  saveBlob(await res.blob(), name);
+  await loadAudit();
+}
+
+function saveBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast(`Exported ${name}`);
+}
+
+async function uploadFile(file, name) {
+  const fd = new FormData();
+  fd.append("file", file); fd.append("name", name);
+  let out;
+  try {
+    out = await api("POST", `/projects/${projectId}/datasets`, fd);
+  } catch (e) {
+    $("#uploadResult").innerHTML = `<div class="result bad"><b>${esc(e.message)}</b></div>`;
+    return;
+  }
+  $("#uploadResult").innerHTML = out.errors.length
+    ? `<div class="result bad"><b>${esc(file.name)}: ${out.errors.length} error(s), dataset stays Rejected.</b> Fix the file and upload it again.${renderErrors(out.errors)}</div>`
+    : `<div class="result ok"><b>${esc(file.name)}: ${out.row_count} rows, 0 errors.</b> Dataset is Validated: click Approve below.</div>`;
+  await refreshAll();
+}
+
+$("#uploadForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  run(async () => {
+    const file = $("#fileInput").files[0];
+    if (!file) return;
+    await uploadFile(file, $("#datasetName").value);
+    $("#fileInput").value = "";
+  });
+});
+
+document.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => run(async () => {
+  const name = b.dataset.sample;
+  const text = window.PrideLaunchSamples ? window.PrideLaunchSamples[name]
+    : await (await fetch(`/static/samples/${name}`)).text();
+  await uploadFile(new File([text], name, { type: "text/csv" }), $("#datasetName").value || "Chart of Accounts");
+})));
+
+$("#datasetTable").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  run(async () => {
+    if (b.dataset.view) return viewDataset(b.dataset.view);
+    if (b.dataset.export) return exportDataset(b.dataset.export);
+    if (b.dataset.approve) {
+      await api("POST", `/datasets/${b.dataset.approve}/approve`, { approved_by: userName() });
+      toast(`Dataset approved by ${userName()}`);
+      $("#uploadResult").innerHTML = "";
+    }
+    if (b.dataset.delete) {
+      await api("DELETE", `/datasets/${b.dataset.delete}`);
+      toast("Dataset deleted");
+    }
+    await refreshAll();
+  });
+});
+
+$("#requiredInput").addEventListener("change", (ev) => run(async () => {
+  await api("PATCH", `/projects/${projectId}`, { required_datasets: Number(ev.target.value) });
+  await refreshAll();
+}));
+
+// ---------- UAT ----------
+async function loadUat() {
+  const list = await api("GET", `/projects/${projectId}/uat`);
+  const passed = list.filter((u) => u.status === "Passed").length;
+  const failed = list.filter((u) => u.status === "Failed").length;
+  $("#uatSummary").textContent = `${list.length} cases: ${passed} passed, ${failed} failed, ${list.length - passed - failed} pending.`;
+  $("#uatTable tbody").innerHTML = list.map((u, i) => `
+    <tr><td>${i + 1}</td><td>${esc(u.title)}</td><td><span class="pill ${u.status}">${u.status}</span></td>
+      <td class="actions-cell">${["Passed", "Failed", "Pending"].filter((s) => s !== u.status)
+        .map((s) => `<button class="btn sm" data-uat="${u.id}" data-status="${s}">${s}</button>`).join("")}</td></tr>`).join("")
+    || `<tr><td colspan="4" class="hint">No UAT cases yet.</td></tr>`;
+}
+
+$("#uatForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  run(async () => {
+    await api("POST", `/projects/${projectId}/uat`, { title: $("#uatTitle").value });
+    $("#uatTitle").value = "";
+    await refreshAll();
+  });
+});
+
+$("#uatTable").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-uat]");
+  if (b) run(async () => { await api("PATCH", `/uat/${b.dataset.uat}`, { status: b.dataset.status }); await refreshAll(); });
+});
+
+// ---------- milestones ----------
+async function loadMilestones() {
+  const list = await api("GET", `/projects/${projectId}/milestones`);
+  $("#msTable tbody").innerHTML = list.map((m, i) => `
+    <tr><td>${i + 1}</td><td>${esc(m.name)}</td><td>${esc(m.signed_by || "")}</td><td>${fmtTime(m.signed_at)}</td>
+      <td class="actions-cell">${m.signed_at ? `<span class="pill Signed">Signed</span>`
+        : `<button class="btn sm primary" data-sign="${m.id}">Sign off</button>`}</td></tr>`).join("")
+    || `<tr><td colspan="5" class="hint">No milestones yet.</td></tr>`;
+}
+
+$("#msForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  run(async () => {
+    await api("POST", `/projects/${projectId}/milestones`, { name: $("#msName").value });
+    $("#msName").value = "";
+    await refreshAll();
+  });
+});
+
+$("#msTable").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-sign]");
+  if (!b) return;
+  run(async () => { await api("POST", `/milestones/${b.dataset.sign}/sign`, { signed_by: userName() }); await refreshAll(); });
+});
+
+// ---------- defects ----------
+async function loadDefects() {
+  const list = await api("GET", `/projects/${projectId}/defects`);
+  $("#defectTable tbody").innerHTML = list.map((d, i) => `
+    <tr><td>${i + 1}</td><td>${esc(d.title)}</td><td><span class="pill ${d.severity}">${d.severity}</span></td>
+      <td><span class="pill ${d.is_open ? "Open" : "Closed"}">${d.is_open ? "Open" : "Closed"}</span></td>
+      <td class="actions-cell">${d.is_open ? `<button class="btn sm" data-close="${d.id}">Close</button>` : ""}</td></tr>`).join("")
+    || `<tr><td colspan="5" class="hint">No defects logged.</td></tr>`;
+}
+
+$("#defectForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  run(async () => {
+    await api("POST", `/projects/${projectId}/defects`, { title: $("#defectTitle").value, severity: $("#defectSeverity").value });
+    $("#defectTitle").value = "";
+    await refreshAll();
+  });
+});
+
+$("#defectTable").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-close]");
+  if (b) run(async () => { await api("POST", `/defects/${b.dataset.close}/close`); await refreshAll(); });
+});
+
+// ---------- audit ----------
+async function loadAudit() {
+  const list = await api("GET", `/projects/${projectId}/audit`);
+  $("#auditTable tbody").innerHTML = list.map((a) => `
+    <tr><td>${fmtTime(a.at)}</td><td>${esc(a.actor)}</td><td><code>${esc(a.action)}</code></td><td>${esc(a.detail)}</td></tr>`).join("");
+}
+
+// ---------- go-live, tabs, dialogs ----------
+$("#goLiveBtn").addEventListener("click", async () => {
+  const msg = $("#goLiveMsg");
+  try {
+    const out = await api("POST", `/projects/${projectId}/go-live`);
+    msg.className = "msg ok"; msg.textContent = out.message;
+  } catch (e) {
+    msg.className = "msg bad"; msg.textContent = e.message;
+  }
+  await loadAudit();
+});
+
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === t));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${t.dataset.tab}`));
+}));
+
+$("#projectSelect").addEventListener("change", (ev) => { projectId = Number(ev.target.value); run(refreshAll); });
+$("#closeDetail").addEventListener("click", () => $("#detailDialog").close());
+$("#newProjectBtn").addEventListener("click", () => $("#projectDialog").showModal());
+$("#projectDialog").addEventListener("close", () => {
+  if ($("#projectDialog").returnValue !== "ok") return;
+  run(async () => {
+    const p = await api("POST", "/projects", {
+      client_name: $("#pClient").value, erp_module: $("#pModule").value || "Accounts",
+      required_datasets: Number($("#pRequired").value || 0),
+    });
+    $("#pClient").value = "";
+    await loadProjects(p.id);
+    toast(`Project "${p.client_name}" created`);
+  });
+});
+
+run(() => loadProjects());
+
+</script>
+</body>
+</html>

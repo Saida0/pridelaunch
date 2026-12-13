@@ -1,0 +1,8 @@
+code,name,parent_code,bin,debit,credit
+1000,Assets,,,0,0
+1100,Cash in Hand,1000,,50000,0
+1200,Bank - Dutch Bangla,1000,0012345678901,250000,0
+1200,Bank - BRAC,1000,,100000,0
+2000,Liabilities,,,0,0
+2100,Supplier Payable,2000,12345,0,150000
+3100,Owner Capital,3000,,0,200000

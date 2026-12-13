@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PrideLaunch · ERP Implementation Control Center</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">P</span> PrideLaunch <small>ERP implementation &amp; data migration control center</small></div>
+  <div class="project-picker">
+    <label for="userName">You</label>
+    <input id="userName" value="Consultant" maxlength="100" class="name-input" title="Name used for approvals and sign-offs">
+    <label for="projectSelect">Project</label>
+    <select id="projectSelect"></select>
+    <button class="btn ghost" id="newProjectBtn">+ New project</button>
+  </div>
+</header>
+
+<main>
+  <section class="card readiness" id="readinessCard">
+    <div class="gauge-wrap">
+      <svg viewBox="0 0 120 120" class="gauge">
+        <circle cx="60" cy="60" r="52" class="track"/>
+        <circle cx="60" cy="60" r="52" class="bar" id="gaugeBar"/>
+      </svg>
+      <div class="gauge-text"><span id="scoreText">–</span><small>/ 100</small></div>
+    </div>
+    <div class="readiness-body">
+      <h2>Go-Live Readiness Score</h2>
+      <p id="gateText" class="gate"></p>
+      <div id="parts" class="parts"></div>
+      <div class="actions">
+        <button class="btn primary" id="goLiveBtn">Request go-live</button>
+        <span id="goLiveMsg" class="msg"></span>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="migration">Data migration</button>
+    <button class="tab" data-tab="uat">UAT</button>
+    <button class="tab" data-tab="milestones">Milestones</button>
+    <button class="tab" data-tab="defects">Defects</button>
+    <button class="tab" data-tab="audit">Audit log</button>
+  </nav>
+
+  <!-- Data migration -->
+  <section class="card tab-panel" id="tab-migration">
+    <h3>Upload master data</h3>
+    <form id="uploadForm" class="row">
+      <input type="text" id="datasetName" value="Chart of Accounts" placeholder="Dataset name" required>
+      <input type="file" id="fileInput" accept=".csv,.xlsx" required>
+      <button class="btn primary" type="submit">Upload &amp; validate</button>
+    </form>
+    <p class="hint">CSV or XLSX, up to 10 MB and 50,000 rows. Columns: <code>code, name</code> required;
+      <code>parent_code, bin, debit, credit</code> checked when present.
+      Rules: unique codes and parent exists (BR-04), 13-digit BIN (BR-05), debit = credit (BR-06).
+</p>
+    <div class="row samples">
+      <span class="hint">Try a sample file:</span>
+      <button class="btn sm" type="button" data-sample="coa_with_errors.csv">Upload coa_with_errors.csv</button>
+      <button class="btn sm" type="button" data-sample="coa_clean.csv">Upload coa_clean.csv</button>
+    </div>
+    <div class="row between">
+      <label>Required datasets for go-live
+        <input type="number" id="requiredInput" min="0" max="100" class="small">
+      </label>
+    </div>
+    <div id="uploadResult"></div>
+    <h3>Datasets</h3>
+    <table class="grid" id="datasetTable">
+      <thead><tr><th>#</th><th>Dataset</th><th>File</th><th>Rows</th><th>Errors</th><th>Status</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <!-- UAT -->
+  <section class="card tab-panel hidden" id="tab-uat">
+    <h3>UAT test cases</h3>
+    <form id="uatForm" class="row">
+      <input type="text" id="uatTitle" placeholder="e.g. Post a sales invoice and check the ledger" required>
+      <button class="btn primary" type="submit">Add case</button>
+    </form>
+    <p id="uatSummary" class="hint"></p>
+    <table class="grid" id="uatTable">
+      <thead><tr><th>#</th><th>Test case</th><th>Status</th><th>Mark as</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <!-- Milestones -->
+  <section class="card tab-panel hidden" id="tab-milestones">
+    <h3>Milestone sign-off</h3>
+    <form id="msForm" class="row">
+      <input type="text" id="msName" placeholder="Milestone name" required>
+      <button class="btn primary" type="submit">Add milestone</button>
+    </form>
+    <table class="grid" id="msTable">
+      <thead><tr><th>#</th><th>Milestone</th><th>Signed by</th><th>Signed at</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <!-- Defects -->
+  <section class="card tab-panel hidden" id="tab-defects">
+    <h3>Defects</h3>
+    <form id="defectForm" class="row">
+      <input type="text" id="defectTitle" placeholder="Defect title" required>
+      <select id="defectSeverity"><option>Critical</option><option>Major</option><option>Minor</option></select>
+      <button class="btn primary" type="submit">Log defect</button>
+    </form>
+    <p class="hint">Each open <b>Critical</b> defect lowers the score; 5 or more removes the whole 10 points.</p>
+    <table class="grid" id="defectTable">
+      <thead><tr><th>#</th><th>Defect</th><th>Severity</th><th>Status</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <!-- Audit -->
+  <section class="card tab-panel hidden" id="tab-audit">
+    <h3>Audit log</h3>
+    <table class="grid" id="auditTable">
+      <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+
+<dialog id="detailDialog">
+  <div class="dialog-head"><h3 id="detailTitle"></h3><button class="btn ghost" id="closeDetail">Close</button></div>
+  <div id="detailBody"></div>
+</dialog>
+
+<dialog id="projectDialog">
+  <form id="projectForm" method="dialog">
+    <h3>New implementation project</h3>
+    <label>Client name <input id="pClient" required></label>
+    <label>ERP module <input id="pModule" value="Accounts"></label>
+    <label>Required datasets <input id="pRequired" type="number" value="6" min="0" max="100"></label>
+    <div class="row end">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Create</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

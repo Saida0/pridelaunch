@@ -1,0 +1,25 @@
+# Optional: run PrideLaunch with PostgreSQL 16.   docker compose up --build   then open http://localhost:8000
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: pridelaunch
+      POSTGRES_PASSWORD: pridelaunch  # local development only; change it for any real server
+      POSTGRES_DB: pridelaunch
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pridelaunch"]
+      interval: 3s
+      retries: 20
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://pridelaunch:pridelaunch@db:5432/pridelaunch
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  pgdata:
